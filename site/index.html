@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Call Memo 搜尋</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1db;
+    --accent: #1f5f8b; --accent-soft: #e6eff6; --mark: #ffe58a; --manual: #2f7d4f; --manual-soft: #e4f2e9;
+    --broker: #6a4c93; --broker-soft: #f0ebf7; --err: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.6 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 20px 12px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  .titlebar { display: flex; align-items: baseline; gap: 4px 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .titlebar h1, .titlebar .count, .titlebar .links { white-space: nowrap; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
+  .titlebar .count { color: var(--muted); font-size: 13px; }
+  .titlebar .links { margin-left: auto; font-size: 12.5px; display: flex; gap: 12px; }
+  .titlebar .links button { border: 0; background: none; padding: 0; color: var(--muted); cursor: pointer; font: inherit; }
+  .titlebar .links button:hover { color: var(--ink); text-decoration: underline; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input, select, button { font: inherit; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 7px 10px; color: var(--ink); }
+  input[type=search] { flex: 1 1 320px; min-width: 0; font-size: 16px; padding: 9px 12px; }
+  input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  select { max-width: 220px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 7px 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .dates { color: var(--muted); font-size: 13px; }
+  .dates input { padding: 6px 8px; font-size: 13px; }
+  .clear { cursor: pointer; color: var(--muted); background: transparent; border-color: transparent; }
+  .clear:hover { color: var(--ink); }
+  .older { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+  main { padding: 14px 20px 60px; }
+  .status { color: var(--muted); font-size: 13px; margin: 2px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .status .err { color: var(--err); }
+
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; cursor: pointer; }
+  .item:hover { border-color: #c9c6bd; }
+  .item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .when { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .chip { font-size: 14px; font-weight: 600; padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 0; cursor: pointer; }
+  .chip.manual { background: var(--manual-soft); color: var(--manual); }
+  .chip.none { background: #eee; color: #888; font-weight: 400; cursor: default; }
+  .chip:not(.none):hover { text-decoration: underline; }
+  .broker { font-size: 12.5px; padding: 1px 8px; border-radius: 4px; background: var(--broker-soft); color: var(--broker); }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .snip { font-size: 13.5px; margin-top: 4px; color: #333; }
+  mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 0; }
+
+  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 5; display: none; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 100vw); background: #fff; z-index: 6;
+           box-shadow: -6px 0 24px rgba(0,0,0,.12); display: none; flex-direction: column; }
+  body.open #shade { display: block; } body.open #panel { display: flex; } body.open { overflow: hidden; }
+  #ph { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); padding-right: 48px; }
+  #ph .meta { color: var(--muted); font-size: 13px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  #ph .tools { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  #ph .tools a, #ph .tools button { font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px;
+           background: #fff; color: var(--ink); text-decoration: none; cursor: pointer; }
+  #ph .tools a:hover, #ph .tools button:hover { border-color: var(--accent); color: var(--accent); }
+  #close { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 22px; color: var(--muted); cursor: pointer; padding: 4px 8px; }
+  #body { flex: 1; overflow: auto; padding: 16px 18px 40px; white-space: pre-wrap; word-break: break-word; font-size: 15px; line-height: 1.75; }
+  .hint { color: var(--muted); font-size: 13px; }
+
+  #gate { position: fixed; inset: 0; z-index: 9; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+  #gate form { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(360px, 90vw); }
+  #gate h2 { font-size: 16px; margin: 0 0 4px; }
+  #gate p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  #gate input { width: 100%; font-size: 16px; padding: 9px 12px; }
+  #gate button { margin-top: 10px; width: 100%; background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+  #gate button:disabled { opacity: .6; cursor: default; }
+  #gate .err { color: var(--err); font-size: 13px; min-height: 1.4em; margin-top: 6px; }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) {
+    header, main { padding-left: 12px; padding-right: 12px; } select { max-width: 100%; flex: 1; }
+    .when { margin-left: 0; width: 100%; order: -1; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="gate">
+  <form id="gateForm" autocomplete="on">
+    <h2>Call Memo 搜尋</h2>
+    <p>輸入密碼解鎖。這台裝置之後會記住，不用再輸入。</p>
+    <input id="pw" type="password" placeholder="密碼" autocomplete="current-password">
+    <button type="submit" id="unlock">解鎖</button>
+    <div class="err" id="gateErr"></div>
+  </form>
+</div>
+
+<header>
+  <div class="wrap">
+    <div class="titlebar">
+      <h1>Call Memo 搜尋</h1><span class="count" id="count"></span>
+      <span class="links"><button id="refresh" title="重新抓最新資料">重新整理</button><button id="logout">登出這台裝置</button></span>
+    </div>
+    <div class="row">
+      <input id="q" type="search" placeholder="關鍵字、投顧或傳送人，空白分隔＝同時包含（例：液冷 元大）" autocomplete="off">
+      <select id="company"><option value="">全部公司</option></select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div class="seg" id="type">
+        <button data-v="" class="on">全部</button><button data-v="text">文字</button><button data-v="file">檔案/圖片</button>
+      </div>
+      <span class="dates"><input id="from" type="date"> – <input id="to" type="date"></span>
+      <label class="older"><input type="checkbox" id="older"> 含 12 個月以前</label>
+      <button class="clear" id="reset">清除條件</button>
+    </div>
+  </div>
+</header>
+<main><div class="wrap">
+  <div class="status" id="status"></div>
+  <div id="list"></div>
+</div></main>
+
+<div id="shade"></div>
+<aside id="panel" aria-label="全文">
+  <button id="close" title="關閉（Esc）">×</button>
+  <div id="ph"></div>
+  <div id="body"></div>
+</aside>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const MAX_RESULTS = 300;
+const RECENT_MONTHS = 12;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+/* ================= 狀態 ================= */
+const S = {
+  manifest: null, key: null,
+  records: new Map(),          // id → record
+  loadedIdx: new Set(),        // 已載入索引的月份
+  fullTotal: 0, fullDone: 0,   // 全文載入進度
+  q: '', company: '', from: '', to: '', type: '', older: false,
+  current: null, buildErr: '',
+};
+
+/* ================= 小工具 ================= */
+const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b64e = (u8) => btoa(String.fromCharCode.apply(null, Array.from(u8)));
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function terms() { return S.q.toLowerCase().split(/\s+/).filter(Boolean); }
+function highlight(text, ts) {
+  const html = esc(text);
+  if (!ts.length) return html;
+  const pat = ts.map((t) => esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|');
+  return html.replace(new RegExp('(' + pat + ')', 'gi'), '<mark>$1</mark>');
+}
+function fmt(t) {
+  if (!t) return '';
+  const d = new Date(t), p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function compName(label) { // 「8996 高力」→「高力 8996」
+  const i = label.indexOf(' ');
+  return i > 0 && /^\d/.test(label) ? label.slice(i + 1) + ' ' + label.slice(0, i) : label;
+}
+function cutoffMonth() { // 最近 12 個月（含本月）的第一個月，例如 2026-12 → 2026-01
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (RECENT_MONTHS - 1));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+/* ================= 加解密 ================= */
+const KEY_STORE = () => 'callmemo_key_' + S.manifest.salt;
+async function deriveRaw(password) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFC').trim()), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: b64d(S.manifest.salt), iterations: S.manifest.iter, hash: 'SHA-256' }, base, 256);
+  return new Uint8Array(bits);
+}
+const importKey = (raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+async function decrypt(key, buf) {
+  const u8 = new Uint8Array(buf);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, key, u8.slice(12));
+}
+async function keyWorks(key) {
+  try { return dec.decode(await decrypt(key, b64d(S.manifest.check))) === 'callmemo-ok'; } catch (e) { return false; }
+}
+async function gunzipJson(ab) {
+  const stream = new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+
+/* ================= IndexedDB 快取（存的是加密檔，不存明文） ================= */
+const idb = {
+  db: null,
+  async open() {
+    if (this.db !== null) return this.db;
+    this.db = await new Promise((resolve) => {
+      try {
+        const r = indexedDB.open('callmemo', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('files');
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+    return this.db;
+  },
+  async tx(mode, fn) {
+    const db = await this.open(); if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const t = db.transaction('files', mode); const st = t.objectStore('files'); const r = fn(st);
+        t.oncomplete = () => resolve(r && r.result); t.onerror = () => resolve(undefined);
+      } catch (e) { resolve(undefined); }
+    });
+  },
+  get(k) { return this.tx('readonly', (st) => st.get(k)); },
+  put(k, v) { return this.tx('readwrite', (st) => st.put(v, k)); },
+  keys() { return this.tx('readonly', (st) => st.getAllKeys()); },
+  del(k) { return this.tx('readwrite', (st) => st.delete(k)); },
+};
+async function getFile(f) {
+  let ab = await idb.get(f);
+  if (!ab) {
+    const r = await fetch(f);
+    if (!r.ok) throw new Error('下載失敗 ' + f + '（HTTP ' + r.status + '）');
+    ab = await r.arrayBuffer();
+    idb.put(f, ab);
+  }
+  return ab;
+}
+async function cleanCache() {
+  const keep = new Set();
+  S.manifest.months.forEach((m) => { keep.add(m.idx.f); if (m.full) keep.add(m.full.f); });
+  const keys = (await idb.keys()) || [];
+  keys.forEach((k) => { if (!keep.has(k)) idb.del(k); });
+}
+
+/* ================= 載入資料 ================= */
+function wantedMonths() {
+  const cut = cutoffMonth();
+  return S.manifest.months.filter((m) => S.older || m.m >= cut);
+}
+async function loadMonths() {
+  const months = wantedMonths().filter((m) => !S.loadedIdx.has(m.m));
+  if (!months.length) { renderAll(); return; }
+  // 第一層：索引（小、快）
+  const idxs = await Promise.all(months.map(async (m) => [m, await gunzipJson(await decrypt(S.key, await getFile(m.idx.f)))]));
+  for (const [m, list] of idxs) {
+    S.loadedIdx.add(m.m);
+    for (const r of list) {
+      S.records.set(r.id, {
+        id: r.id, m: m.m, t: r.t, type: r.type, companies: r.c, manual: r.mn, broker: r.b, source: r.s, note: r.n,
+        fileName: r.fn, fileUrl: r.fu, content: r.h, needFull: r.full, hay: '',
+      });
+    }
+  }
+  S.records.forEach(buildHay);
+  refreshCompanies();
+  renderAll();
+  // 第二層：全文（背景載入，一次 3 個月）
+  const fulls = months.filter((m) => m.full);
+  S.fullTotal += fulls.length;
+  renderStatus();
+  for (let i = 0; i < fulls.length; i += 3) {
+    await Promise.all(fulls.slice(i, i + 3).map(async (m) => {
+      const map = await gunzipJson(await decrypt(S.key, await getFile(m.full.f)));
+      for (const id in map) {
+        const r = S.records.get(id);
+        if (r) { r.content = map[id]; r.needFull = false; buildHay(r); }
+      }
+      S.fullDone++;
+    }));
+    renderStatus();
+    if (S.q) renderList();
+    if (S.current) { const r = S.records.get(S.current); if (r && !r.needFull) showMemo(r, true); }
+  }
+}
+function buildHay(r) {
+  r.hay = [r.content, r.fileName, r.note, r.source, r.broker, r.companies.join(' ')].join('\n').toLowerCase();
+}
+
+/* ================= 搜尋 ================= */
+function search() {
+  const ts = terms();
+  const from = S.from ? new Date(S.from + 'T00:00:00+08:00').getTime() : -Infinity;
+  const to = S.to ? new Date(S.to + 'T23:59:59+08:00').getTime() : Infinity;
+  const cut = cutoffMonth();
+  const out = [];
+  for (const r of S.records.values()) {
+    if (!S.older && r.m < cut) continue;
+    if (r.t < from || r.t > to) continue;
+    if (S.type === 'text' && r.type !== '文字') continue;
+    if (S.type === 'file' && r.type === '文字') continue;
+    if (S.company && r.companies.indexOf(S.company) === -1) continue;
+    let ok = true;
+    for (const t of ts) if (r.hay.indexOf(t) === -1) { ok = false; break; }
+    if (ok) out.push(r);
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+function snippet(text, ts) {
+  if (!ts.length) return '';
+  const lower = text.toLowerCase();
+  let pos = -1;
+  for (let i = 0; i < ts.length && pos === -1; i++) pos = lower.indexOf(ts[i]);
+  if (pos === -1) return '';
+  const s = Math.max(0, pos - 60), e = Math.min(text.length, pos + 60);
+  return (s > 0 ? '…' : '') + text.slice(s, e).replace(/\s+/g, ' ') + (e < text.length ? '…' : '');
+}
+
+/* ================= 畫面 ================= */
+function chipsHtml(r) {
+  if (!r.companies.length) return '<span class="chip none">未辨識公司</span>';
+  return r.companies.map((c) => '<button class="chip' + (r.manual ? ' manual' : '') + '" data-c="' + esc(c) + '" title="' +
+    (r.manual ? '手動標記' : '自動比對') + '，點一下只看這家">' + esc(compName(c)) + '</button>').join('');
+}
+let lastHits = [];
+function renderList() {
+  const ts = terms();
+  lastHits = search();
+  const shown = lastHits.slice(0, MAX_RESULTS);
+  const list = $('list');
+  if (!shown.length) { list.innerHTML = S.records.size ? '<div class="empty">沒有符合的 memo</div>' : ''; renderStatus(); return; }
+  list.innerHTML = shown.map((r) => {
+    const sub = [r.source ? 'by ' + highlight(r.source, ts) : '', r.fileUrl ? '📎 ' + esc(r.type) : '', r.note ? highlight(r.note, ts) : '']
+      .filter(Boolean).join(' · ');
+    const snip = snippet(r.content, ts);
+    return '<div class="item' + (S.current === r.id ? ' active' : '') + '" data-id="' + esc(r.id) + '">' +
+      '<div class="top">' + chipsHtml(r) + (r.broker ? '<span class="broker">' + highlight(r.broker, ts) + '</span>' : '') +
+      '<span class="when">' + fmt(r.t) + '</span></div>' +
+      (sub ? '<div class="sub">' + sub + '</div>' : '') +
+      (snip ? '<div class="snip">' + highlight(snip, ts) + '</div>' : '') + '</div>';
+  }).join('');
+  renderStatus();
+}
+function renderStatus() {
+  const parts = [];
+  if (S.buildErr) parts.push('<span class="err">' + esc(S.buildErr) + '</span>');
+  if (S.records.size) {
+    parts.push('共 ' + lastHits.length + ' 筆' + (lastHits.length > MAX_RESULTS ? '，顯示最新 ' + MAX_RESULTS + ' 筆' : '') + '　點一下看全文');
+  }
+  if (S.fullDone < S.fullTotal) parts.push('全文載入中 ' + S.fullDone + '/' + S.fullTotal + ' 個月（目前先搜開頭 300 字）');
+  if (S.manifest) parts.push('資料更新：' + fmt(S.manifest.built));
+  $('status').innerHTML = parts.map((p) => '<span>' + p + '</span>').join('');
+}
+function refreshCompanies() {
+  const count = new Map();
+  for (const r of S.records.values()) for (const c of r.companies) count.set(c, (count.get(c) || 0) + 1);
+  const list = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const sel = $('company'), cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  list.forEach(([c, n]) => sel.add(new Option(compName(c) + '（' + n + '）', c)));
+  sel.value = cur;
+  $('count').textContent = S.records.size + ' 份 memo · ' + list.length + ' 家公司';
+}
+function renderAll() { renderList(); }
+
+function openMemo(id) {
+  const r = S.records.get(id); if (!r) return;
+  S.current = id;
+  document.querySelectorAll('.item').forEach((el) => el.classList.toggle('active', el.dataset.id === id));
+  document.body.classList.add('open');
+  showMemo(r, false);
+}
+function showMemo(r, keepScroll) {
+  const ts = terms();
+  $('ph').innerHTML =
+    '<div class="top">' + chipsHtml(r) + (r.broker ? '<span class="broker">' + esc(r.broker) + '</span>' : '') + '</div>' +
+    '<div class="meta"><span>' + fmt(r.t) + '</span><span>' + esc(r.type) + '</span>' +
+      (r.source ? '<span>by ' + esc(r.source) + '</span>' : '') + (r.note ? '<span>備註：' + esc(r.note) + '</span>' : '') + '</div>' +
+    '<div class="tools">' +
+      (r.fileUrl ? '<a href="' + esc(r.fileUrl) + '" target="_blank" rel="noopener">📎 開原始檔' + (r.fileName ? '：' + esc(r.fileName) : '') + '</a>' : '') +
+      '<button id="copy">複製全文</button></div>';
+  const top = $('body').scrollTop;
+  $('body').innerHTML = (r.content ? highlight(r.content, ts) : '<span class="hint">（沒有文字內容' + (r.fileUrl ? '，請開原始檔' : '') + '）</span>') +
+    (r.needFull ? '\n\n<span class="hint">… 全文還在載入，載完會自動補上</span>' : '');
+  if (keepScroll) { $('body').scrollTop = top; }
+  else {
+    $('body').scrollTop = 0;
+    const first = $('body').querySelector('mark'); if (first) first.scrollIntoView({ block: 'center' });
+  }
+  $('copy').onclick = () => {
+    const done = () => { const b = $('copy'); if (b) { b.textContent = '已複製 ✓'; setTimeout(() => { if ($('copy')) $('copy').textContent = '複製全文'; }, 1500); } };
+    const fallback = () => {
+      const ta = document.createElement('textarea'); ta.value = r.content; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {} ta.remove();
+    };
+    try { navigator.clipboard.writeText(r.content).then(done, fallback); } catch (e) { fallback(); }
+  };
+}
+function closeMemo() {
+  document.body.classList.remove('open'); S.current = null;
+  document.querySelectorAll('.item.active').forEach((el) => el.classList.remove('active'));
+}
+
+/* ================= 事件 ================= */
+let timer = null;
+$('q').addEventListener('input', (e) => { S.q = e.target.value.trim(); clearTimeout(timer); timer = setTimeout(renderList, 150); });
+$('company').addEventListener('change', (e) => { S.company = e.target.value; renderList(); });
+$('from').addEventListener('change', (e) => {
+  S.from = e.target.value;
+  if (S.from && S.from.slice(0, 7) < cutoffMonth() && !S.older) { $('older').checked = true; S.older = true; loadMonths(); }
+  renderList();
+});
+$('to').addEventListener('change', (e) => { S.to = e.target.value; renderList(); });
+$('older').addEventListener('change', (e) => { S.older = e.target.checked; renderList(); loadMonths().catch(showLoadError); });
+$('type').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('type').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  S.type = b.dataset.v; renderList();
+});
+function setCompany(c) { S.company = c; $('company').value = c; renderList(); window.scrollTo(0, 0); }
+$('list').addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (chip && !chip.classList.contains('none')) { e.stopPropagation(); return setCompany(chip.dataset.c); }
+  const item = e.target.closest('.item'); if (item) openMemo(item.dataset.id);
+});
+$('ph').addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (chip && !chip.classList.contains('none')) { closeMemo(); setCompany(chip.dataset.c); }
+});
+$('reset').addEventListener('click', () => {
+  Object.assign(S, { q: '', company: '', from: '', to: '', type: '' });
+  $('q').value = ''; $('company').value = ''; $('from').value = ''; $('to').value = '';
+  $('type').querySelectorAll('button').forEach((x, i) => x.classList.toggle('on', i === 0));
+  renderList();
+});
+$('close').addEventListener('click', closeMemo);
+$('shade').addEventListener('click', closeMemo);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMemo(); });
+$('refresh').addEventListener('click', () => location.reload());
+$('logout').addEventListener('click', () => {
+  try { localStorage.removeItem(KEY_STORE()); } catch (e) {}
+  location.reload();
+});
+
+/* ================= 啟動 ================= */
+function showLoadError(err) { S.buildErr = '載入失敗：' + (err && err.message || err); renderStatus(); }
+
+async function unlockWith(raw) {
+  const key = await importKey(raw);
+  if (!(await keyWorks(key))) return false;
+  S.key = key;
+  $('gate').classList.add('hidden');
+  $('q').focus();
+  await loadMonths().catch(showLoadError);   // 載入失敗≠密碼錯，不要因此清掉記住的密碼
+  cleanCache().catch(() => {});
+  return true;
+}
+
+$('gateForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = $('pw').value;
+  if (!pw) return;
+  $('unlock').disabled = true; $('gateErr').textContent = '解鎖中…（第一次約需 1～2 秒）';
+  try {
+    const raw = await deriveRaw(pw);
+    if (await unlockWith(raw)) {
+      try { localStorage.setItem(KEY_STORE(), b64e(raw)); } catch (e2) {}
+      $('gateErr').textContent = '';
+    } else {
+      $('gateErr').textContent = '密碼錯誤';
+    }
+  } catch (err) {
+    $('gateErr').textContent = '出錯了：' + (err && err.message || err);
+  }
+  $('unlock').disabled = false;
+});
+
+(async function boot() {
+  if (!window.crypto || !crypto.subtle || typeof DecompressionStream === 'undefined') {
+    $('gateErr').textContent = '這個瀏覽器太舊，請改用最新版 Chrome / Safari / Edge。';
+    return;
+  }
+  try {
+    const r = await fetch('manifest.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('找不到資料（manifest.json HTTP ' + r.status + '）');
+    S.manifest = await r.json();
+  } catch (err) {
+    $('gateErr').textContent = '網站資料還沒建置好：' + (err.message || err);
+    return;
+  }
+  let saved = '';
+  try { saved = localStorage.getItem(KEY_STORE()) || ''; } catch (e) {}
+  if (saved) {
+    try {
+      if (await unlockWith(b64d(saved))) return;
+    } catch (e) {}
+    try { localStorage.removeItem(KEY_STORE()); } catch (e) {}
+    $('gateErr').textContent = '密碼已變更，請重新輸入';
+  }
+  $('pw').focus();
+})().catch(showLoadError);
+</script>
+</body>
+</html>
