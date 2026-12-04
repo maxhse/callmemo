@@ -16,7 +16,7 @@ import zlib from 'node:zlib';
 
 const ITERATIONS = 600000;     // PBKDF2 次數：越高越難暴力猜，瀏覽器第一次解鎖約 0.5～2 秒
 const HEAD_CHARS = 300;        // 索引檔裡每份 memo 保留的開頭字數
-const MIN_PASSWORD_LEN = 12;
+const MIN_PASSWORD_LEN = 8;
 const OUT = 'dist';
 
 const { APPS_SCRIPT_URL, EXPORT_TOKEN, SITE_PASSWORD } = process.env;
