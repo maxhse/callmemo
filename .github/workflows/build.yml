@@ -1,0 +1,46 @@
+name: 建置 Call Memo 網站
+
+on:
+  repository_dispatch:
+    types: [memo-update]      # Apps Script 有新資料時通知
+  workflow_dispatch:          # 在 Actions 分頁手動按「Run workflow」
+  push:
+    branches: [main]          # 改了網站程式也重建
+  schedule:
+    - cron: '23 */6 * * *'    # 備援：每 6 小時重建一次
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 拿資料、加密
+        run: node build.mjs
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          EXPORT_TOKEN: ${{ secrets.EXPORT_TOKEN }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
