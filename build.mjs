@@ -82,7 +82,7 @@ let totalBytes = 0;
 for (const month of [...byMonth.keys()].sort().reverse()) {
   const list = byMonth.get(month).sort((a, b) => b.t - a.t);
   const idx = list.map((m) => ({
-    id: m.id, t: m.t, type: m.type, c: m.companies || [], mn: !!m.manual, b: m.broker || '', s: m.source || '',
+    id: m.id, t: m.t, d: m.d || m.t, type: m.type, c: m.companies || [], mn: !!m.manual, b: m.broker || '', s: m.source || '',
     n: m.note || '', fn: m.fileName || '', fu: m.fileUrl || '', h: String(m.content || '').slice(0, HEAD_CHARS),
     full: String(m.content || '').length > HEAD_CHARS,
   }));
